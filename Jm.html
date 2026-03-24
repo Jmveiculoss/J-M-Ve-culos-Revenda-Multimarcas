@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J&M Veículos</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#0f172a;color:white;}
+header{text-align:center;padding:30px;background:#020617;}
+
+.grid{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+gap:10px;padding:10px;
+}
+
+.card{background:#1e293b;border-radius:10px;overflow:hidden;cursor:pointer;}
+.card img{width:100%;height:150px;object-fit:cover;}
+.card-body{padding:10px;}
+
+button{padding:8px;border:none;border-radius:8px;margin-top:5px;cursor:pointer;}
+.btn{background:#22c55e;color:white;width:100%;}
+.edit{background:#f59e0b;color:white;width:100%;}
+.del{background:#ef4444;color:white;width:100%;}
+
+.hidden{display:none;}
+
+.modal{
+position:fixed;top:0;left:0;width:100%;height:100%;
+background:black;display:none;flex-direction:column;
+z-index:999;
+}
+
+.modal img{width:100%;height:60vh;object-fit:cover;}
+.modal-body{padding:15px;}
+
+.close{
+position:absolute;top:10px;right:15px;font-size:30px;cursor:pointer;
+z-index:1000;
+}
+
+.slider{position:relative;overflow:hidden;}
+.slides{display:flex;transition:0.4s;}
+.slide{min-width:100%;}
+
+/* setas */
+.arrow{
+position:absolute;
+top:50%;
+transform:translateY(-50%);
+font-size:30px;
+background:rgba(0,0,0,0.5);
+padding:10px;
+cursor:pointer;
+border-radius:50%;
+}
+
+.left{left:10px;}
+.right{right:10px;}
+
+.admin{padding:10px;background:#020617;}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>J&M Veículos</h1>
+<p>Compra • Venda • Financiamento</p>
+</header>
+
+<button onclick="ativarAdmin()" style="position:fixed;top:10px;right:10px;">⚙️</button>
+
+<div id="admin" class="admin hidden">
+<input id="nome" placeholder="Nome">
+<input id="ano" placeholder="Ano">
+<input id="preco" placeholder="Preço">
+<textarea id="desc" placeholder="Descrição"></textarea>
+<input type="file" id="fileInput" multiple>
+<button class="btn" onclick="addCar()">Salvar</button>
+</div>
+
+<div class="grid" id="lista"></div>
+
+<div id="modal" class="modal">
+<span class="close" onclick="fecharModal()">✖</span>
+
+<div class="slider">
+<div class="arrow left" onclick="voltar()">❮</div>
+<div class="arrow right" onclick="avancar()">❯</div>
+
+<div class="slides" id="modalSlides"></div>
+</div>
+
+<div class="modal-body">
+<h2 id="mNome"></h2>
+<p id="mDesc"></p>
+<b id="mPreco"></b>
+</div>
+</div>
+
+<script>
+
+const admin = document.getElementById("admin");
+const lista = document.getElementById("lista");
+const fileInput = document.getElementById("fileInput");
+const modal = document.getElementById("modal");
+const modalSlides = document.getElementById("modalSlides");
+const mNome = document.getElementById("mNome");
+const mDesc = document.getElementById("mDesc");
+const mPreco = document.getElementById("mPreco");
+
+const senhaAdmin = "1234";
+
+let carros = JSON.parse(localStorage.getItem("carros")) || [
+{
+nome:"Palio 2015",
+ano:"2015",
+preco:"25000",
+desc:"Econômico",
+fotos:[
+"https://cdn.motor1.com/images/mgl/0ANZx/s1/fiat-palio.jpg",
+"https://cdn.motor1.com/images/mgl/0ANZx/s1/fiat-palio-interior.jpg"
+]
+}
+];
+
+let imagensTemp = [];
+let editIndex = null;
+let currentIndex = 0;
+let startX = 0;
+
+// ADMIN
+function ativarAdmin(){
+let s = prompt("Senha:");
+if(s === senhaAdmin){
+admin.classList.remove("hidden");
+render(); // mostra botões
+}else{
+alert("Senha errada");
+}
+}
+
+// IMAGEM
+function comprimirImagem(file){
+return new Promise(resolve=>{
+let reader = new FileReader();
+reader.onload = e=>{
+let img = new Image();
+img.src = e.target.result;
+
+img.onload = ()=>{
+let canvas = document.createElement("canvas");
+let ctx = canvas.getContext("2d");
+
+canvas.width = 800;
+canvas.height = img.height * (800 / img.width);
+
+ctx.drawImage(img,0,0,canvas.width,canvas.height);
+
+resolve(canvas.toDataURL("image/jpeg",0.6));
+};
+};
+reader.readAsDataURL(file);
+});
+}
+
+fileInput.addEventListener("change", async function(){
+imagensTemp = [];
+for(let file of this.files){
+let img = await comprimirImagem(file);
+imagensTemp.push(img);
+}
+});
+
+// ADD / EDIT
+function addCar(){
+let novo = {
+nome:nome.value,
+ano:ano.value,
+preco:preco.value,
+desc:desc.value,
+fotos:imagensTemp.length ? imagensTemp : ["https://via.placeholder.com/300"]
+};
+
+if(editIndex !== null){
+carros[editIndex] = novo;
+editIndex = null;
+}else{
+carros.push(novo);
+}
+
+localStorage.setItem("carros", JSON.stringify(carros));
+limpar();
+render();
+}
+
+function limpar(){
+nome.value="";
+ano.value="";
+preco.value="";
+desc.value="";
+fileInput.value="";
+imagensTemp=[];
+}
+
+// RENDER
+function render(){
+lista.innerHTML="";
+
+carros.forEach((c,i)=>{
+lista.innerHTML += `
+<div class="card">
+<img src="${c.fotos[0]}" onclick="abrirModal(${i})">
+<div class="card-body">
+<h4>${c.nome}</h4>
+<b>R$ ${c.preco}</b>
+
+${!admin.classList.contains("hidden") ? `
+<button class="edit" onclick="editar(${i})">Editar</button>
+<button class="del" onclick="deletar(${i})">Excluir</button>
+` : ""}
+
+</div>
+</div>
+`;
+});
+}
+
+// MODAL
+function abrirModal(i){
+let c = carros[i];
+modal.style.display="flex";
+
+mNome.innerText = c.nome;
+mDesc.innerText = c.desc;
+mPreco.innerText = "R$ " + c.preco;
+
+modalSlides.innerHTML = c.fotos.map(f=>`
+<div class="slide"><img src="${f}"></div>
+`).join("");
+
+currentIndex = 0;
+updateSlide();
+}
+
+// FECHAR
+function fecharModal(){
+modal.style.display="none";
+}
+
+// SLIDE
+function updateSlide(){
+modalSlides.style.transform = `translateX(-${currentIndex * 100}%)`;
+}
+
+function avancar(){
+if(currentIndex < modalSlides.children.length - 1){
+currentIndex++;
+updateSlide();
+}
+}
+
+function voltar(){
+if(currentIndex > 0){
+currentIndex--;
+updateSlide();
+}
+}
+
+// EDITAR
+function editar(i){
+let c = carros[i];
+
+nome.value = c.nome;
+ano.value = c.ano;
+preco.value = c.preco;
+desc.value = c.desc;
+
+imagensTemp = c.fotos;
+editIndex = i;
+window.scrollTo(0,0);
+}
+
+// EXCLUIR
+function deletar(i){
+if(confirm("Carro vendido? Deseja remover?")){
+carros.splice(i,1);
+localStorage.setItem("carros", JSON.stringify(carros));
+render();
+}
+}
+
+render();
+
+</script>
+
+</body>
+</html>
